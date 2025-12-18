@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Descriptive Text Speech Game</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Comic+Neue:wght@400;700&family=Poppins:wght@400;600&display=swap');
+
+        body {
+            font-family: 'Poppins', sans-serif;
+            background: linear-gradient(135deg, #e0f2fe 0%, #f0f9ff 100%);
+            overflow-x: hidden; /* Prevents scrollbars during animation */
+            user-select: none; /* Prevents accidental text selection */
+        }
+
+        .game-card {
+            background: white;
+            border-radius: 24px;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+            transition: all 0.3s ease;
+        }
+
+        .mic-btn {
+            transition: all 0.2s ease;
+            cursor: pointer;
+            position: relative;
+        }
+        
+        .mic-btn.listening {
+            animation: pulse-red 1.5s infinite;
+            background-color: #ef4444; /* red-500 */
+        }
+
+        @keyframes pulse-red {
+            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+
+        .emoji-display {
+            font-size: 5rem;
+            line-height: 1;
+            filter: drop-shadow(0 4px 6px rgba(0,0,0,0.1));
+            transition: transform 0.3s;
+        }
+        
+        .emoji-display:hover {
+            transform: scale(1.1);
+        }
+
+        /* Confetti animation for success */
+        .confetti {
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            background-color: #f00;
+            animation: fall linear forwards;
+            z-index: 50;
+        }
+
+        @keyframes fall {
+            to { transform: translateY(100vh) rotate(720deg); }
+        }
+
+        .hidden { display: none !important; }
+        
+        .speak-btn {
+            transition: transform 0.1s;
+        }
+        .speak-btn:active {
+            transform: scale(0.9);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-4">
+
+    <!-- Header -->
+    <header class="text-center mb-6">
+        <h1 class="text-3xl md:text-4xl font-bold text-blue-800 mb-1 font-[Comic_Neue]">Speak & Describe!</h1>
+        <p class="text-blue-600 text-sm">Vocabulary Drills: Color, Shape, Size, Texture</p>
+    </header>
+
+    <!-- Game Container -->
+    <div id="game-container" class="game-card w-full max-w-lg p-6 md:p-8 text-center relative overflow-hidden">
+        
+        <!-- Score Board -->
+        <div class="flex justify-between items-center mb-4 text-sm font-semibold text-gray-500">
+            <span>Level: <span id="level-display" class="text-blue-600">1</span></span>
+            <span>Score: <span id="score-display" class="text-green-600">0</span></span>
+        </div>
+
+        <!-- Drill Category Badge -->
+        <div class="mb-4">
+            <span id="drill-category" class="inline-block bg-indigo-100 text-indigo-800 px-4 py-1 rounded-full text-xs font-bold uppercase tracking-wide border border-indigo-200">
+                Drill: Color
+            </span>
+        </div>
+
+        <!-- Question Area -->
+        <div class="mb-6">
+            <div id="image-area" class="emoji-display mb-4 cursor-default">🍎</div>
+            
+            <div class="flex items-center justify-center gap-2 mb-2">
+                <h2 id="question-text" class="text-xl font-bold text-gray-800">What color is this?</h2>
+                <button id="speak-question-btn" class="speak-btn text-blue-400 hover:text-blue-600 p-1" title="Read Question">
+                    <i class="fas fa-volume-up"></i>
+                </button>
+            </div>
+            
+            <p id="hint-text" class="text-sm text-gray-500 italic">Hint: It is a red fruit.</p>
+        </div>
+
+        <!-- Interaction Area -->
+        <div class="space-y-4">
+            
+            <!-- Output Display -->
+            <div class="min-h-[50px] flex items-center justify-center bg-gray-50 rounded-lg p-2">
+                <p id="transcript-result" class="text-md font-medium text-gray-600 italic break-words w-full">
+                    Tap microphone to answer...
+                </p>
+            </div>
+
+            <!-- Controls -->
+            <div class="flex flex-col gap-3 justify-center items-center">
+                
+                <!-- Mic Button -->
+                <button id="mic-btn" type="button" class="mic-btn bg-blue-500 hover:bg-blue-600 text-white rounded-full w-16 h-16 flex items-center justify-center shadow-lg transform hover:scale-105 active:scale-95 focus:outline-none ring-4 ring-blue-100">
+                    <i class="fas fa-microphone text-2xl"></i>
+                </button>
+                <p id="mic-help-text" class="text-xs text-gray-400">Click to start speaking</p>
+
+                <!-- Feedback Message -->
+                <div id="feedback-msg" class="h-6 text-sm font-bold"></div>
+
+                <!-- Manual Toggle -->
+                <button id="toggle-input" type="button" class="text-xs text-blue-400 underline mt-2 hover:text-blue-600">
+                    Switch to Typing Mode
+                </button>
+
+                <!-- Text Input Area (Initially Hidden) -->
+                <div id="input-container" class="hidden w-full mt-2 transition-all">
+                    <div class="flex gap-2">
+                        <input type="text" id="text-input" autocomplete="off" placeholder="Type answer here..." 
+                            class="flex-1 border-2 border-gray-200 rounded-xl px-4 py-3 focus:outline-none focus:border-blue-500 focus:ring-0 text-gray-700">
+                        <button id="submit-text-btn" type="button" class="bg-green-500 hover:bg-green-600 text-white px-6 rounded-xl font-bold shadow-sm active:scale-95 transition">
+                            <i class="fas fa-check"></i>
+                        </button>
+                    </div>
+                    <p id="fallback-message" class="text-xs text-orange-500 mt-2 hidden text-left px-1">
+                        <i class="fas fa-info-circle"></i> Audio disabled by browser. Typing mode active.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Next Button (Hidden initially) -->
+        <button id="next-btn" type="button" class="hidden mt-6 w-full bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-3 rounded-xl shadow-md transition transform hover:-translate-y-1">
+            Next Question <i class="fas fa-arrow-right ml-2"></i>
+        </button>
+
+    </div>
+
+    <!-- Win Screen (Hidden initially) -->
+    <div id="win-screen" class="hidden game-card w-full max-w-lg p-10 text-center">
+        <div class="text-6xl mb-4 animate-bounce">🏆</div>
+        <h2 class="text-3xl font-bold text-gray-800 mb-4">Great Job!</h2>
+        <p class="text-gray-600 mb-8">You have mastered the descriptive vocabulary!</p>
+        <button onclick="location.reload()" type="button" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-8 rounded-full shadow-lg transform hover:scale-105 transition">
+            Play Again
+        </button>
+    </div>
+
+    <!-- Javascript Logic -->
+    <script>
+        // --- Game Data ---
+        const levels = [
+            {
+                category: "Color",
+                emoji: "🍎",
+                question: "What color is this apple?",
+                hint: "Think of a primary color.",
+                keywords: ["red"],
+                successMsg: "Correct! It is Red."
+            },
+            {
+                category: "Shape",
+                emoji: "⚽",
+                question: "What shape is this ball?",
+                hint: "Is it square or round?",
+                keywords: ["round", "circle", "sphere"],
+                successMsg: "Yes! It is Round."
+            },
+            {
+                category: "Size",
+                emoji: "🐁",
+                question: "Is this animal big or small?",
+                hint: "Compare it to an elephant.",
+                keywords: ["small", "tiny", "little"],
+                successMsg: "Right! The mouse is Small."
+            },
+            {
+                category: "Texture",
+                emoji: "🌵",
+                question: "How does a cactus feel?",
+                hint: "Is it soft or prickly?",
+                keywords: ["prickly", "spiky", "rough", "sharp", "hard"],
+                successMsg: "Ouch! It is Prickly."
+            },
+            {
+                category: "Texture",
+                emoji: "🧸",
+                question: "How does this bear feel?",
+                hint: "Is it hard or soft?",
+                keywords: ["soft", "fluffy", "cuddly"],
+                successMsg: "Nice! It is Soft."
+            },
+            {
+                category: "Size",
+                emoji: "🐘",
+                question: "Describe the size of this animal.",
+                hint: "Is it small or...?",
+                keywords: ["big", "huge", "large", "giant"],
+                successMsg: "Exactly! Elephants are Huge."
+            },
+            {
+                category: "Color",
+                emoji: "🍌",
+                question: "What color is this fruit?",
+                hint: "It starts with Y.",
+                keywords: ["yellow"],
+                successMsg: "Yes! It is Yellow."
+            },
+            {
+                category: "Shape",
+                emoji: "📦",
+                question: "What shape is this box?",
+                hint: "It has four equal sides.",
+                keywords: ["square", "cube", "box", "rectangle"],
+                successMsg: "Good! It is Square."
+            },
+            {
+                category: "Texture",
+                emoji: "🧊",
+                question: "How does this feel?",
+                hint: "Is it hot or cold?",
+                keywords: ["cold", "freezing", "icy", "wet"],
+                successMsg: "Brrr! It is Cold."
+            }
+        ];
+
+        let currentLevelIndex = 0;
+        let score = 0;
+        let isListening = false;
+        let recognition;
+        let fallbackModeActive = false; 
+        let watchdogTimer; // Timer to detect frozen mic
+
+        // --- DOM Elements ---
+        const gameContainer = document.getElementById('game-container');
+        const winScreen = document.getElementById('win-screen');
+        const imageArea = document.getElementById('image-area');
+        const questionText = document.getElementById('question-text');
+        const hintText = document.getElementById('hint-text');
+        const transcriptDisplay = document.getElementById('transcript-result');
+        const micBtn = document.getElementById('mic-btn');
+        const micHelpText = document.getElementById('mic-help-text');
+        const feedbackMsg = document.getElementById('feedback-msg');
+        const nextBtn = document.getElementById('next-btn');
+        const levelDisplay = document.getElementById('level-display');
+        const scoreDisplay = document.getElementById('score-display');
+        const drillCategory = document.getElementById('drill-category');
+        const speakQuestionBtn = document.getElementById('speak-question-btn');
+        
+        const toggleInputBtn = document.getElementById('toggle-input');
+        const inputContainer = document.getElementById('input-container');
+        const textInput = document.getElementById('text-input');
+        const submitTextBtn = document.getElementById('submit-text-btn');
+        const fallbackMessage = document.getElementById('fallback-message');
+
+        // --- Initialization ---
+        function initGame() {
+            loadLevel(currentLevelIndex);
+            
+            // Try to set up speech, but don't fail if it's not supported yet
+            try {
+                if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+                    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+                    recognition = new SpeechRecognition();
+                    recognition.continuous = false;
+                    recognition.lang = 'en-US';
+                    recognition.interimResults = true;
+                    
+                    setupRecognitionEvents();
+                } else {
+                    console.log("Speech API not supported");
+                    activateFallbackMode("not_supported");
+                }
+            } catch (e) {
+                console.error("Speech init error", e);
+                activateFallbackMode("not_supported");
+            }
+        }
+
+        function loadLevel(index) {
+            if (index >= levels.length) {
+                showWinScreen();
+                return;
+            }
+            
+            const level = levels[index];
+            drillCategory.innerText = "Drill: " + level.category;
+            imageArea.innerText = level.emoji;
+            questionText.innerText = level.question;
+            hintText.innerText = level.hint;
+            
+            // Reset UI
+            if(!fallbackModeActive) {
+                transcriptDisplay.innerText = "Tap microphone to answer...";
+            } else {
+                transcriptDisplay.innerText = "Type your answer below...";
+            }
+            
+            transcriptDisplay.classList.remove("text-green-600", "text-red-500", "text-orange-600");
+            transcriptDisplay.classList.add("text-gray-600");
+            feedbackMsg.innerText = "";
+            nextBtn.classList.add('hidden');
+            
+            // Only show mic if it wasn't permanently disabled
+            if(!fallbackModeActive) {
+                micBtn.classList.remove('hidden');
+                micHelpText.classList.remove('hidden');
+            }
+            
+            textInput.value = "";
+            levelDisplay.innerText = index + 1;
+        }
+
+        // --- Speech Logic ---
+        function setupRecognitionEvents() {
+            recognition.onstart = () => {
+                isListening = true;
+                clearTimeout(watchdogTimer); // Clear watchdog, it started successfully
+                micBtn.classList.add('listening');
+                transcriptDisplay.innerText = "Listening...";
+                feedbackMsg.innerText = "";
+            };
+
+            recognition.onend = () => {
+                isListening = false;
+                micBtn.classList.remove('listening');
+                if (transcriptDisplay.innerText === "Listening...") {
+                    transcriptDisplay.innerText = "Didn't hear anything. Try again.";
+                }
+            };
+
+            recognition.onresult = (event) => {
+                const transcript = Array.from(event.results)
+                    .map(result => result[0])
+                    .map(result => result.transcript)
+                    .join('');
+
+                transcriptDisplay.innerText = `"${transcript}"`;
+
+                if (event.results[0].isFinal) {
+                    checkAnswer(transcript);
+                }
+            };
+
+            recognition.onerror = (event) => {
+                console.log("Speech Error:", event.error);
+                isListening = false;
+                micBtn.classList.remove('listening');
+                
+                // Specific handling for Google Sites blocks
+                if(event.error === 'network' || event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+                    activateFallbackMode("blocked");
+                }
+            };
+        }
+
+        function activateFallbackMode(reason) {
+            if(fallbackModeActive) return; 
+            fallbackModeActive = true;
+
+            // Hide mic UI
+            micBtn.classList.add('hidden');
+            micHelpText.classList.add('hidden');
+            toggleInputBtn.classList.add('hidden');
+
+            // Show Text UI
+            inputContainer.classList.remove('hidden');
+            fallbackMessage.classList.remove('hidden');
+            
+            // Set friendly message
+            if(reason === "blocked") {
+                transcriptDisplay.innerText = "Audio blocked by website. Please type.";
+            } else {
+                transcriptDisplay.innerText = "Type your answer below.";
+            }
+            
+            transcriptDisplay.classList.remove('text-gray-600');
+            transcriptDisplay.classList.add('text-orange-600');
+            
+            // Focus
+            setTimeout(() => textInput.focus(), 100);
+        }
+
+        // --- Interaction Logic ---
+        
+        micBtn.addEventListener('click', () => {
+            if (!recognition) return;
+            
+            if (isListening) {
+                recognition.stop();
+            } else {
+                try {
+                    // Watchdog: If onstart doesn't fire in 1.5s, assume blocked silently
+                    watchdogTimer = setTimeout(() => {
+                        if(!isListening) {
+                            console.log("Mic watchdog triggered");
+                            activateFallbackMode("blocked");
+                        }
+                    }, 1500);
+
+                    recognition.start();
+                } catch (e) {
+                    console.error("Start error", e);
+                    activateFallbackMode("blocked");
+                }
+            }
+        });
+
+        // Text to Speech for Question
+        speakQuestionBtn.addEventListener('click', () => {
+            const level = levels[currentLevelIndex];
+            const textToSpeak = level.question;
+            
+            if ('speechSynthesis' in window) {
+                const utterance = new SpeechSynthesisUtterance(textToSpeak);
+                utterance.lang = 'en-US';
+                utterance.rate = 0.9; // Slightly slower for clarity
+                window.speechSynthesis.speak(utterance);
+            } else {
+                alert("Text-to-speech not supported on this device.");
+            }
+        });
+
+        // Manual Toggle
+        toggleInputBtn.addEventListener('click', () => {
+            inputContainer.classList.toggle('hidden');
+            if(!inputContainer.classList.contains('hidden')) {
+                toggleInputBtn.innerText = "Hide Typing Mode";
+            } else {
+                toggleInputBtn.innerText = "Switch to Typing Mode";
+            }
+        });
+
+        submitTextBtn.addEventListener('click', () => {
+            const text = textInput.value;
+            if (text.trim() !== "") {
+                checkAnswer(text);
+            }
+        });
+
+        textInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                submitTextBtn.click();
+            }
+        });
+
+        nextBtn.addEventListener('click', () => {
+            currentLevelIndex++;
+            loadLevel(currentLevelIndex);
+        });
+
+        // --- Game Logic ---
+
+        function checkAnswer(userText) {
+            const currentLevel = levels[currentLevelIndex];
+            const lowerText = userText.toLowerCase();
+            
+            // Check keywords
+            const isCorrect = currentLevel.keywords.some(keyword => lowerText.includes(keyword));
+
+            if (isCorrect) {
+                handleCorrect(currentLevel.successMsg);
+            } else {
+                handleIncorrect();
+            }
+        }
+
+        function handleCorrect(msg) {
+            score += 10;
+            scoreDisplay.innerText = score;
+            
+            feedbackMsg.innerText = msg;
+            feedbackMsg.classList.remove('text-red-500');
+            feedbackMsg.classList.add('text-green-600');
+            
+            transcriptDisplay.classList.remove('text-gray-600', 'text-orange-600');
+            transcriptDisplay.classList.add('text-green-600');
+
+            if(!fallbackModeActive){
+                 micBtn.classList.add('hidden'); 
+                 micHelpText.classList.add('hidden');
+            }
+            
+            nextBtn.classList.remove('hidden'); 
+            createConfetti();
+            
+            // Optional: Read success message
+            if ('speechSynthesis' in window) {
+                 // small delay so it doesn't overlap sound effects
+                 setTimeout(() => {
+                    const u = new SpeechSynthesisUtterance("Correct!");
+                    window.speechSynthesis.speak(u);
+                 }, 500);
+            }
+        }
+
+        function handleIncorrect() {
+            feedbackMsg.innerText = "Try again! Look at the drill category.";
+            feedbackMsg.classList.add('text-red-500');
+            feedbackMsg.classList.remove('text-green-600');
+            
+            transcriptDisplay.classList.add('text-red-500');
+            gameContainer.classList.add('animate-pulse');
+            setTimeout(() => gameContainer.classList.remove('animate-pulse'), 500);
+        }
+
+        function showWinScreen() {
+            gameContainer.classList.add('hidden');
+            winScreen.classList.remove('hidden');
+            // Celebrate
+            if ('speechSynthesis' in window) {
+                const u = new SpeechSynthesisUtterance("Congratulations! You finished the game.");
+                window.speechSynthesis.speak(u);
+            }
+        }
+
+        function createConfetti() {
+            const colors = ['#ff0000', '#00ff00', '#0000ff', '#ffff00', '#ff00ff'];
+            for (let i = 0; i < 30; i++) {
+                const confetti = document.createElement('div');
+                confetti.classList.add('confetti');
+                confetti.style.left = Math.random() * 95 + 'vw';
+                confetti.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                confetti.style.animationDuration = Math.random() * 2 + 1 + 's';
+                document.body.appendChild(confetti);
+                setTimeout(() => confetti.remove(), 3000);
+            }
+        }
+
+        initGame();
+    </script>
+</body>
+</html>
