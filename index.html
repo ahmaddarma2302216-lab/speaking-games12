@@ -15,8 +15,8 @@
         body {
             font-family: 'Poppins', sans-serif;
             background: linear-gradient(135deg, #e0f2fe 0%, #f0f9ff 100%);
-            overflow-x: hidden; /* Prevents scrollbars during animation */
-            user-select: none; /* Prevents accidental text selection */
+            overflow-x: hidden; 
+            user-select: none;
         }
 
         .game-card {
@@ -54,7 +54,6 @@
             transform: scale(1.1);
         }
 
-        /* Confetti animation for success */
         .confetti {
             position: absolute;
             width: 10px;
@@ -75,6 +74,16 @@
         }
         .speak-btn:active {
             transform: scale(0.9);
+        }
+
+        /* Pulse animation for the pop-out button */
+        .popout-btn-anim {
+            animation: gentle-pulse 2s infinite;
+        }
+        @keyframes gentle-pulse {
+            0% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.5); }
+            70% { box-shadow: 0 0 0 10px rgba(59, 130, 246, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0); }
         }
     </style>
 </head>
@@ -138,6 +147,11 @@
                 <!-- Feedback Message -->
                 <div id="feedback-msg" class="h-6 text-sm font-bold"></div>
 
+                <!-- NEW: Pop-out Button (Shows when blocked) -->
+                <button id="popout-btn" onclick="openFullscreen()" class="hidden popout-btn-anim w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-lg shadow-md mb-2 flex items-center justify-center gap-2">
+                    <i class="fas fa-external-link-alt"></i> Open Full Screen to Use Voice
+                </button>
+
                 <!-- Manual Toggle -->
                 <button id="toggle-input" type="button" class="text-xs text-blue-400 underline mt-2 hover:text-blue-600">
                     Switch to Typing Mode
@@ -153,7 +167,7 @@
                         </button>
                     </div>
                     <p id="fallback-message" class="text-xs text-orange-500 mt-2 hidden text-left px-1">
-                        <i class="fas fa-info-circle"></i> Audio disabled by browser. Typing mode active.
+                        <i class="fas fa-info-circle"></i> Audio disabled by browser.
                     </p>
                 </div>
             </div>
@@ -259,7 +273,7 @@
         let isListening = false;
         let recognition;
         let fallbackModeActive = false; 
-        let watchdogTimer; // Timer to detect frozen mic
+        let watchdogTimer; 
 
         // --- DOM Elements ---
         const gameContainer = document.getElementById('game-container');
@@ -276,6 +290,7 @@
         const scoreDisplay = document.getElementById('score-display');
         const drillCategory = document.getElementById('drill-category');
         const speakQuestionBtn = document.getElementById('speak-question-btn');
+        const popoutBtn = document.getElementById('popout-btn');
         
         const toggleInputBtn = document.getElementById('toggle-input');
         const inputContainer = document.getElementById('input-container');
@@ -287,7 +302,6 @@
         function initGame() {
             loadLevel(currentLevelIndex);
             
-            // Try to set up speech, but don't fail if it's not supported yet
             try {
                 if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
                     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -298,11 +312,9 @@
                     
                     setupRecognitionEvents();
                 } else {
-                    console.log("Speech API not supported");
                     activateFallbackMode("not_supported");
                 }
             } catch (e) {
-                console.error("Speech init error", e);
                 activateFallbackMode("not_supported");
             }
         }
@@ -331,7 +343,6 @@
             feedbackMsg.innerText = "";
             nextBtn.classList.add('hidden');
             
-            // Only show mic if it wasn't permanently disabled
             if(!fallbackModeActive) {
                 micBtn.classList.remove('hidden');
                 micHelpText.classList.remove('hidden');
@@ -345,7 +356,7 @@
         function setupRecognitionEvents() {
             recognition.onstart = () => {
                 isListening = true;
-                clearTimeout(watchdogTimer); // Clear watchdog, it started successfully
+                clearTimeout(watchdogTimer);
                 micBtn.classList.add('listening');
                 transcriptDisplay.innerText = "Listening...";
                 feedbackMsg.innerText = "";
@@ -377,7 +388,6 @@
                 isListening = false;
                 micBtn.classList.remove('listening');
                 
-                // Specific handling for Google Sites blocks
                 if(event.error === 'network' || event.error === 'not-allowed' || event.error === 'service-not-allowed') {
                     activateFallbackMode("blocked");
                 }
@@ -393,22 +403,30 @@
             micHelpText.classList.add('hidden');
             toggleInputBtn.classList.add('hidden');
 
-            // Show Text UI
+            // Show Fallback UI
             inputContainer.classList.remove('hidden');
             fallbackMessage.classList.remove('hidden');
             
-            // Set friendly message
+            // SHOW THE POP-OUT BUTTON
+            // This allows the user to escape Google Sites and use the mic!
+            popoutBtn.classList.remove('hidden');
+            
             if(reason === "blocked") {
-                transcriptDisplay.innerText = "Audio blocked by website. Please type.";
+                transcriptDisplay.innerText = "Audio blocked by Google Sites.";
             } else {
-                transcriptDisplay.innerText = "Type your answer below.";
+                transcriptDisplay.innerText = "Type answer or Open Full Screen.";
             }
             
             transcriptDisplay.classList.remove('text-gray-600');
             transcriptDisplay.classList.add('text-orange-600');
             
-            // Focus
             setTimeout(() => textInput.focus(), 100);
+        }
+
+        // --- NEW: Open Full Screen Logic ---
+        function openFullscreen() {
+            // Opens the current page in a new tab
+            window.open(window.location.href, '_blank');
         }
 
         // --- Interaction Logic ---
@@ -420,17 +438,15 @@
                 recognition.stop();
             } else {
                 try {
-                    // Watchdog: If onstart doesn't fire in 1.5s, assume blocked silently
+                    // Watchdog for silent failures in iframes
                     watchdogTimer = setTimeout(() => {
                         if(!isListening) {
-                            console.log("Mic watchdog triggered");
                             activateFallbackMode("blocked");
                         }
                     }, 1500);
 
                     recognition.start();
                 } catch (e) {
-                    console.error("Start error", e);
                     activateFallbackMode("blocked");
                 }
             }
@@ -439,15 +455,10 @@
         // Text to Speech for Question
         speakQuestionBtn.addEventListener('click', () => {
             const level = levels[currentLevelIndex];
-            const textToSpeak = level.question;
-            
             if ('speechSynthesis' in window) {
-                const utterance = new SpeechSynthesisUtterance(textToSpeak);
+                const utterance = new SpeechSynthesisUtterance(level.question);
                 utterance.lang = 'en-US';
-                utterance.rate = 0.9; // Slightly slower for clarity
                 window.speechSynthesis.speak(utterance);
-            } else {
-                alert("Text-to-speech not supported on this device.");
             }
         });
 
@@ -484,8 +495,6 @@
         function checkAnswer(userText) {
             const currentLevel = levels[currentLevelIndex];
             const lowerText = userText.toLowerCase();
-            
-            // Check keywords
             const isCorrect = currentLevel.keywords.some(keyword => lowerText.includes(keyword));
 
             if (isCorrect) {
@@ -513,22 +522,12 @@
             
             nextBtn.classList.remove('hidden'); 
             createConfetti();
-            
-            // Optional: Read success message
-            if ('speechSynthesis' in window) {
-                 // small delay so it doesn't overlap sound effects
-                 setTimeout(() => {
-                    const u = new SpeechSynthesisUtterance("Correct!");
-                    window.speechSynthesis.speak(u);
-                 }, 500);
-            }
         }
 
         function handleIncorrect() {
             feedbackMsg.innerText = "Try again! Look at the drill category.";
             feedbackMsg.classList.add('text-red-500');
             feedbackMsg.classList.remove('text-green-600');
-            
             transcriptDisplay.classList.add('text-red-500');
             gameContainer.classList.add('animate-pulse');
             setTimeout(() => gameContainer.classList.remove('animate-pulse'), 500);
@@ -537,11 +536,6 @@
         function showWinScreen() {
             gameContainer.classList.add('hidden');
             winScreen.classList.remove('hidden');
-            // Celebrate
-            if ('speechSynthesis' in window) {
-                const u = new SpeechSynthesisUtterance("Congratulations! You finished the game.");
-                window.speechSynthesis.speak(u);
-            }
         }
 
         function createConfetti() {
